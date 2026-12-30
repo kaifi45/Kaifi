@@ -1,26 +1,17 @@
-# Introduction to Git
+# NOVA AI
 
-<img src="https://octodex.github.com/images/Professortocat_v2.png" align="right" height="200px" />
+NOVA AI is your chat interface for local Ollama models, Claude, Gemini, and Kimi.
 
-Hey kaifi45!
+## Run locally
 
-Mona here. I'm done preparing your exercise. Hope you enjoy! 💚
+Serve the `src` directory with any static server:
 
-Remember, it's self-paced so feel free to take a break! ☕️
+```bash
+python3 -m http.server 4173 --directory src
+```
 
-[![](https://img.shields.io/badge/Go%20to%20Exercise-%E2%86%92-1f883d?style=for-the-badge&logo=github&labelColor=197935)](https://github.com/kaifi45/Kaifi/issues/1)
+Open `http://localhost:4173`, then use **AI connections** to set up a provider.
 
-## Stack Overflown
+For credential-free Chinese-language chat, install Ollama and run `ollama run qwen2.5:3b`. In **AI connections**, enable **Local chat** and use `qwen2.5:3b` as the model name. Local inference runs on your device and needs no API key; speed and quality depend on your hardware. Ollama must allow requests from the web app's origin.
 
-Organize the falling blocks into the current debug pattern before the stack overflows!
-
-## How to Develop
-
-- `index.html` - the game container for playing
-- `index.js` - the primary game logic
-- `patterns.js` - the error patterns to match during gameplay
-- `style.css` - the game formatting and patterns
-
----
-&copy; 2025 GitHub &bull; [Code of Conduct](https://www.contributor-covenant.org/version/2/1/code_of_conduct/code_of_conduct.md) &bull; [MIT License](https://gh.io/mit)
-
+Cloud providers such as Claude, Gemini, and Kimi require their own provider accounts and API keys; a consumer AI subscription does not replace an API key. Their usage may be billed or limited by those providers. Keys are held in this browser tab's session storage and sent only to the selected provider.

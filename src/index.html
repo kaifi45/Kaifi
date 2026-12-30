@@ -3,58 +3,157 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Stack Overflown - A Dev-Themed Puzzle Game</title>
+    <meta name="theme-color" content="#111827" />
+    <title>NOVA AI</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237c8cff'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Arial' font-size='38' font-weight='700' fill='white'%3EN%3C/text%3E%3C/svg%3E" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="game-container">
-      <div class="main-panel">
-        <div>
-          <h1>🧱 Stack Overflown</h1>
-          <div class="subtitle">Match the error patterns before you overflow!</div>
-        </div>
-        <canvas id="gameCanvas" width="300" height="600"></canvas>
-      </div>
+    <main class="app-shell">
+      <aside class="sidebar">
+        <button class="brand" id="newChat" aria-label="Start a new chat">
+          <span class="brand-mark">N</span>
+          <span>NOVA AI</span>
+        </button>
 
-      <div class="side-panel">
-        <div class="info-section">
-          <h3>Current Score</h3>
-          <div class="score" id="score">0</div>
-          <h3>High Score</h3>
-          <div class="high-score" id="high-score">0</div>
-          <h3>Level</h3>
-          <div class="score" id="level">1</div>
+        <button class="new-chat-button" id="newChatButton">
+          <span>＋</span>
+          <span>New chat</span>
+        </button>
+
+        <div class="chat-history">
+          <p class="history-label">Today</p>
+          <button class="history-item active" id="currentConversation">
+            <span class="history-icon">◇</span>
+            <span>New conversation</span>
+          </button>
         </div>
 
-        <div class="info-section">
-          <h3>Target Pattern</h3>
-          <div class="pattern-preview">
-            <canvas id="patternCanvas" width="100" height="100"></canvas>
-            <div class="pattern-name" id="patternName">Loading...</div>
+        <div class="sidebar-footer">
+          <button class="settings-button" id="openSettings">
+            <span class="settings-icon">⚙</span>
+            <span>AI connections</span>
+          </button>
+        </div>
+      </aside>
+
+      <section class="chat-panel">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button>
+          <button class="model-selector" id="modelSelector">
+            <span id="modelName">Auto</span>
+            <span class="chevron">⌄</span>
+          </button>
+          <span class="status" id="connectionStatus"><i></i> Setup needed</span>
+        </header>
+
+        <div class="chat-content" id="chatContent">
+          <div class="welcome" id="welcome">
+            <div class="nova-orb"><span>N</span></div>
+            <h1>What can I help you with?</h1>
+            <p>Chat with Claude, Gemini, or Kimi through your own API connection, or use a local Ollama model such as Qwen without an API key.</p>
+            <div class="suggestions">
+              <button data-prompt="Help me plan a product launch">Plan a project</button>
+              <button data-prompt="Explain a difficult topic simply">Explain a topic</button>
+              <button data-prompt="Write and improve an example email">Write something</button>
+              <button data-prompt="Help me debug and reason through code">Solve a problem</button>
+            </div>
           </div>
         </div>
 
-        <div class="info-section">
-          <h3>Controls</h3>
-          <div class="controls">
-            <strong>←/→</strong> Move<br />
-            <strong>↑</strong> Rotate<br />
-            <strong>↓</strong> Soft Drop<br />
-            <strong>Space</strong> Hard Drop<br />
-            <strong>P</strong> Pause
+        <form class="composer-wrap" id="chatForm">
+          <div class="composer">
+            <textarea id="messageInput" rows="1" placeholder="Message NOVA AI..." aria-label="Message"></textarea>
+            <button type="submit" class="send-button" id="sendButton" aria-label="Send message">
+              <span>↑</span>
+            </button>
           </div>
+          <p class="disclaimer">NOVA can make mistakes. Check important information.</p>
+        </form>
+      </section>
+    </main>
+
+    <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <section class="settings-modal">
+        <header>
+          <div>
+            <p class="eyebrow">AI CONNECTIONS</p>
+            <h2 id="settingsTitle">Connect a provider</h2>
+          </div>
+          <button class="close-button" id="closeSettings" aria-label="Close">×</button>
+        </header>
+
+        <p class="settings-intro">Use a local model for no provider API charge, or add your own provider keys.</p>
+        <div class="provider-list">
+          <article class="provider-card local-provider">
+            <div>
+              <span class="provider-badge local">L</span>
+              <div><strong>Local model</strong><small>Ollama · runs on your device</small></div>
+            </div>
+            <label class="local-toggle">
+              <input type="checkbox" id="localEnabled" />
+              Enable local chat
+            </label>
+            <label class="local-field">
+              Ollama address
+              <input type="url" id="ollamaUrl" placeholder="http://localhost:11434" autocomplete="off" />
+            </label>
+            <label class="local-field">
+              Model name
+              <input type="text" id="ollamaModel" placeholder="e.g. qwen2.5:3b" autocomplete="off" />
+            </label>
+          </article>
+          <p class="keys-label">EXTRA API KEYS · provider accounts may charge for usage</p>
+          <article class="provider-card">
+            <div>
+              <span class="provider-badge claude">C</span>
+              <div><strong>Claude</strong><small>Anthropic</small></div>
+            </div>
+            <label>
+              API key
+              <input type="password" id="claudeKey" placeholder="sk-ant-..." autocomplete="off" />
+            </label>
+          </article>
+
+          <article class="provider-card">
+            <div>
+              <span class="provider-badge gemini">G</span>
+              <div><strong>Gemini</strong><small>Google</small></div>
+            </div>
+            <label>
+              API key
+              <input type="password" id="geminiKey" placeholder="Gemini API key" autocomplete="off" />
+            </label>
+          </article>
+
+          <article class="provider-card">
+            <div>
+              <span class="provider-badge kimi">K</span>
+              <div><strong>Kimi</strong><small>Moonshot AI</small></div>
+            </div>
+            <label>
+              API key
+              <input type="password" id="kimiKey" placeholder="sk-..." autocomplete="off" />
+            </label>
+          </article>
         </div>
-      </div>
+
+        <label class="mode-field">
+          Routing mode
+          <select id="routingMode">
+            <option value="auto">Auto — choose the first connected provider</option>
+            <option value="ollama">Local Ollama</option>
+            <option value="claude">Claude only</option>
+            <option value="gemini">Gemini only</option>
+            <option value="kimi">Kimi only</option>
+          </select>
+        </label>
+
+        <p class="key-note">API keys stay in this browser session and are sent only to the selected provider. Local Ollama requests go to your configured local address.</p>
+        <button class="save-button" id="saveSettings">Save connections</button>
+      </section>
     </div>
 
-    <div class="game-over" id="gameOver">
-      <h2>STACK OVERFLOW!</h2>
-      <p>Your stack reached the ceiling</p>
-      <p>Final Score: <span id="finalScore">0</span></p>
-      <button onclick="location.reload()">Restart</button>
-    </div>
-
-    <script src="patterns.js"></script>
     <script src="index.js"></script>
   </body>
 </html>
