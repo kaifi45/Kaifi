@@ -1,380 +1,332 @@
-// Game constants
-const COLS = 10;
-const ROWS = 20;
-const BLOCK_SIZE = 30;
-const PATTERN_SIZE = 5;
-
-// Colors for blocks (dev-themed)
-const COLORS = {
-  0: "#252526", // Empty
-  1: "#f48771", // Bug red
-  2: "#4ec9b0", // Function cyan
-  3: "#ce9178", // String orange
-  4: "#c586c0", // Class purple
-  5: "#dcdcaa", // Variable yellow
-  6: "#569cd6", // Keyword blue
-  7: "#b5cea8", // Number green
-  8: "#000000", // Void (black)
+const state = {
+  keys: {},
+  routing: "auto",
+  localEnabled: false,
+  ollamaUrl: "http://localhost:11434",
+  ollamaModel: "llama3.2",
+  history: [],
+  busy: false,
 };
 
-// Tetromino shapes (simplified for easier pattern matching)
-const SHAPES = [
-  [[1]], // Single block
-  [[2, 2]], // Horizontal pair
-  [[3], [3]], // Vertical pair
+const providerInfo = {
+  ollama: { name: "Local Ollama" },
+  claude: { name: "Claude", model: "claude-sonnet-4-20250514" },
+  gemini: { name: "Gemini", model: "gemini-2.5-flash" },
+  kimi: { name: "Kimi", model: "moonshot-v1-8k" },
+};
+
+const elements = {};
+
+function cacheElements() {
   [
-    [4, 4],
-    [4, 4],
-  ], // 2x2 square
-  [[5, 5, 5]], // Horizontal line of 3
-  [[8]], // Void block (black)
-  [[8, 8]], // Void pair
-];
+    "chatContent", "chatForm", "messageInput", "sendButton", "welcome",
+    "settingsModal", "openSettings", "closeSettings", "saveSettings",
+    "claudeKey", "geminiKey", "kimiKey", "routingMode", "modelName",
+    "localEnabled", "ollamaUrl", "ollamaModel",
+    "connectionStatus", "modelSelector", "newChat", "newChatButton",
+    "mobileMenu",
+  ].forEach((id) => { elements[id] = document.getElementById(id); });
+}
 
-// Game state
-let canvas, ctx, patternCanvas, patternCtx;
-let board = [];
-let currentPiece = null;
-let currentX = 0;
-let currentY = 0;
-let score = 0;
-let highScore = 0;
-let level = 1;
-let patternsCleared = 0;
-let gameOver = false;
-let isPaused = false;
-let dropCounter = 0;
-let dropInterval = 1000;
-let lastTime = 0;
-let targetPattern = null;
+function loadSettings() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("novaSettings") || "{}");
+    state.keys = saved.keys || {};
+    state.routing = saved.routing || "auto";
+    state.localEnabled = Boolean(saved.localEnabled);
+    state.ollamaUrl = saved.ollamaUrl || "http://localhost:11434";
+    state.ollamaModel = saved.ollamaModel || "llama3.2";
+  } catch {
+    state.keys = {};
+    state.routing = "auto";
+    state.localEnabled = false;
+    state.ollamaUrl = "http://localhost:11434";
+    state.ollamaModel = "llama3.2";
+  }
 
-// Initialize game
+  elements.localEnabled.checked = state.localEnabled;
+  elements.ollamaUrl.value = state.ollamaUrl;
+  elements.ollamaModel.value = state.ollamaModel;
+  elements.claudeKey.value = state.keys.claude || "";
+  elements.geminiKey.value = state.keys.gemini || "";
+  elements.kimiKey.value = state.keys.kimi || "";
+  elements.routingMode.value = state.routing;
+  updateConnection();
+}
+
+function saveSettings() {
+  state.keys = {
+    claude: elements.claudeKey.value.trim(),
+    gemini: elements.geminiKey.value.trim(),
+    kimi: elements.kimiKey.value.trim(),
+  };
+  state.routing = elements.routingMode.value;
+  state.localEnabled = elements.localEnabled.checked;
+  state.ollamaUrl = elements.ollamaUrl.value.trim().replace(/\/+$/, "");
+  state.ollamaModel = elements.ollamaModel.value.trim();
+  sessionStorage.setItem("novaSettings", JSON.stringify({
+    keys: state.keys,
+    routing: state.routing,
+    localEnabled: state.localEnabled,
+    ollamaUrl: state.ollamaUrl,
+    ollamaModel: state.ollamaModel,
+  }));
+  closeModal();
+  updateConnection();
+}
+
+function connectedProviders() {
+  return [
+    ...(state.localEnabled && state.ollamaModel ? ["ollama"] : []),
+    ...Object.keys(state.keys).filter((provider) => state.keys[provider]),
+  ];
+}
+
+function updateConnection() {
+  const connected = connectedProviders();
+  elements.connectionStatus.classList.toggle("connected", connected.length > 0);
+  elements.modelName.textContent =
+    state.routing === "auto" ? "Auto" : providerInfo[state.routing]?.name || "Auto";
+  elements.connectionStatus.innerHTML =
+    connected.length
+      ? `<i></i> ${connected.length} option${connected.length === 1 ? "" : "s"} ready`
+      : "<i></i> Setup needed";
+}
+
+function openModal() {
+  elements.settingsModal.classList.add("open");
+  elements.claudeKey.focus();
+}
+
+function closeModal() {
+  elements.settingsModal.classList.remove("open");
+}
+
+function appendMessage(role, content, className = "") {
+  if (elements.welcome) {
+    elements.welcome.remove();
+    elements.welcome = null;
+  }
+
+  const message = document.createElement("article");
+  message.className = `message ${role} ${className}`.trim();
+
+  const avatar = document.createElement("div");
+  avatar.className = "message-avatar";
+  avatar.textContent = role === "user" ? "You" : "N";
+
+  const body = document.createElement("div");
+  body.className = "message-body";
+  body.textContent = content;
+
+  message.append(avatar, body);
+  elements.chatContent.append(message);
+  elements.chatContent.scrollTop = elements.chatContent.scrollHeight;
+  return body;
+}
+
+function chooseProvider() {
+  if (state.routing !== "auto") {
+    if (state.routing === "ollama") {
+      return state.localEnabled && state.ollamaModel ? "ollama" : null;
+    }
+    return state.keys[state.routing] ? state.routing : null;
+  }
+  if (state.localEnabled && state.ollamaModel) return "ollama";
+  return Object.keys(state.keys).find((provider) => state.keys[provider]) || null;
+}
+
+async function sendMessage(message) {
+  const provider = chooseProvider();
+  if (!provider) {
+    appendMessage("assistant", "Connect Claude, Gemini, or Kimi in AI connections before starting.", "error");
+    openModal();
+    return;
+  }
+
+  appendMessage("user", message);
+  state.history.push({ role: "user", content: message });
+
+  const typing = appendMessage("assistant", "Thinking...", "typing");
+  elements.sendButton.disabled = true;
+  state.busy = true;
+
+  try {
+    const reply = await requestProvider(provider, state.history);
+    typing.textContent = reply;
+    typing.closest(".message").classList.remove("typing");
+    state.history.push({ role: "assistant", content: reply });
+  } catch (error) {
+    typing.textContent = `Could not reach ${providerInfo[provider].name}: ${error.message}`;
+    typing.closest(".message").classList.add("error");
+  } finally {
+    elements.sendButton.disabled = false;
+    state.busy = false;
+  }
+}
+
+async function requestProvider(provider, history) {
+  if (provider === "ollama") return requestOllama(history);
+  if (provider === "claude") return requestClaude(history);
+  if (provider === "gemini") return requestGemini(history);
+  return requestKimi(history);
+}
+
+async function requestOllama(history) {
+  const response = await fetch(`${state.ollamaUrl}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: state.ollamaModel,
+      messages: history,
+      stream: false,
+    }),
+  });
+  const data = await readJson(response);
+  return data.message?.content || "The local model returned an empty response.";
+}
+
+async function readJson(response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error?.message || data.error?.details || `Request failed (${response.status})`);
+  }
+  return data;
+}
+
+async function requestClaude(history) {
+  const messages = history
+    .filter((item) => item.role !== "system")
+    .map((item) => ({
+      role: item.role === "assistant" ? "assistant" : "user",
+      content: item.content,
+    }));
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": state.keys.claude,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify({
+      model: providerInfo.claude.model,
+      max_tokens: 1024,
+      messages,
+    }),
+  });
+  const data = await readJson(response);
+  return data.content?.map((item) => item.text || "").join("") || "Claude returned an empty response.";
+}
+
+async function requestGemini(history) {
+  const contents = history
+    .filter((item) => item.role !== "system")
+    .map((item) => ({
+      role: item.role === "assistant" ? "model" : "user",
+      parts: [{ text: item.content }],
+    }));
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${providerInfo.gemini.model}:generateContent?key=${encodeURIComponent(state.keys.gemini)}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents }),
+  });
+  const data = await readJson(response);
+  return data.candidates?.[0]?.content?.parts?.map((item) => item.text || "").join("")
+    || "Gemini returned an empty response.";
+}
+
+async function requestKimi(history) {
+  const response = await fetch("https://api.moonshot.cn/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${state.keys.kimi}`,
+    },
+    body: JSON.stringify({
+      model: providerInfo.kimi.model,
+      messages: history,
+    }),
+  });
+  const data = await readJson(response);
+  return data.choices?.[0]?.message?.content || "Kimi returned an empty response.";
+}
+
+function resetConversation() {
+  state.history = [];
+  elements.chatContent.innerHTML = `
+    <div class="welcome" id="welcome">
+      <div class="nova-orb"><span>N</span></div>
+      <h1>What can I help you with?</h1>
+      <p>Chat with Claude, Gemini, or Kimi through your own API connection.</p>
+      <div class="suggestions">
+        <button data-prompt="Help me plan a product launch">Plan a project</button>
+        <button data-prompt="Explain a difficult topic simply">Explain a topic</button>
+        <button data-prompt="Write and improve an example email">Write something</button>
+        <button data-prompt="Help me debug and reason through code">Solve a problem</button>
+      </div>
+    </div>`;
+  elements.welcome = document.getElementById("welcome");
+  bindSuggestionEvents();
+  elements.messageInput.focus();
+}
+
+function bindSuggestionEvents() {
+  document.querySelectorAll("[data-prompt]").forEach((button) => {
+    button.addEventListener("click", () => {
+      elements.messageInput.value = button.dataset.prompt;
+      elements.chatForm.requestSubmit();
+    });
+  });
+}
+
 function init() {
-  canvas = document.getElementById("gameCanvas");
-  ctx = canvas.getContext("2d");
-  patternCanvas = document.getElementById("patternCanvas");
-  patternCtx = patternCanvas.getContext("2d");
+  cacheElements();
+  loadSettings();
+  bindSuggestionEvents();
 
-  // Load high score from localStorage
-  highScore = parseInt(localStorage.getItem("stackOverflownHighScore")) || 0;
-  document.getElementById("high-score").textContent = highScore;
-  document.getElementById("level").textContent = level;
+  elements.chatForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (state.busy) return;
+    const message = elements.messageInput.value.trim();
+    if (!message) return;
+    elements.messageInput.value = "";
+    elements.messageInput.style.height = "38px";
+    sendMessage(message);
+  });
 
-  // Initialize empty board
-  board = Array(ROWS)
-    .fill(null)
-    .map(() => Array(COLS).fill(0));
+  elements.messageInput.addEventListener("input", () => {
+    elements.messageInput.style.height = "38px";
+    elements.messageInput.style.height =
+      `${Math.min(elements.messageInput.scrollHeight, 140)}px`;
+  });
 
-  // Set initial target pattern
-  setNewTargetPattern();
-
-  // Spawn first piece
-  spawnPiece();
-
-  // Start game loop
-  requestAnimationFrame(gameLoop);
-
-  // Add keyboard controls
-  document.addEventListener("keydown", handleKeyPress);
-}
-
-// Game loop
-function gameLoop(time = 0) {
-  if (!gameOver && !isPaused) {
-    const deltaTime = time - lastTime;
-    lastTime = time;
-
-    dropCounter += deltaTime;
-    if (dropCounter > dropInterval) {
-      moveDown();
-      dropCounter = 0;
+  elements.messageInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      elements.chatForm.requestSubmit();
     }
-  }
+  });
 
-  draw();
-  requestAnimationFrame(gameLoop);
+  elements.openSettings.addEventListener("click", openModal);
+  elements.modelSelector.addEventListener("click", openModal);
+  elements.closeSettings.addEventListener("click", closeModal);
+  elements.saveSettings.addEventListener("click", saveSettings);
+  elements.settingsModal.addEventListener("click", (event) => {
+    if (event.target === elements.settingsModal) closeModal();
+  });
+  elements.newChat.addEventListener("click", resetConversation);
+  elements.newChatButton.addEventListener("click", resetConversation);
+  elements.mobileMenu.addEventListener("click", () => {
+    document.querySelector(".sidebar").classList.toggle("open");
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeModal();
+  });
 }
 
-// Draw everything
-function draw() {
-  // Clear canvas
-  ctx.fillStyle = COLORS[0];
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Draw board
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      if (board[row][col]) {
-        drawBlock(ctx, col, row, board[row][col]);
-      }
-    }
-  }
-
-  // Draw current piece
-  if (currentPiece) {
-    drawPiece(ctx, currentPiece, currentX, currentY);
-  }
-
-  // Draw grid
-  ctx.strokeStyle = "#3e3e42";
-  ctx.lineWidth = 0.5;
-  for (let row = 0; row <= ROWS; row++) {
-    ctx.beginPath();
-    ctx.moveTo(0, row * BLOCK_SIZE);
-    ctx.lineTo(COLS * BLOCK_SIZE, row * BLOCK_SIZE);
-    ctx.stroke();
-  }
-  for (let col = 0; col <= COLS; col++) {
-    ctx.beginPath();
-    ctx.moveTo(col * BLOCK_SIZE, 0);
-    ctx.lineTo(col * BLOCK_SIZE, ROWS * BLOCK_SIZE);
-    ctx.stroke();
-  }
-}
-
-// Draw a single block
-function drawBlock(context, x, y, colorCode) {
-  context.fillStyle = COLORS[colorCode];
-  context.fillRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
-  context.strokeStyle = "#1e1e1e";
-  context.strokeRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
-}
-
-// Draw current piece
-function drawPiece(context, piece, offsetX, offsetY) {
-  for (let row = 0; row < piece.length; row++) {
-    for (let col = 0; col < piece[row].length; col++) {
-      if (piece[row][col]) {
-        drawBlock(context, offsetX + col, offsetY + row, piece[row][col]);
-      }
-    }
-  }
-}
-
-// Spawn new piece
-function spawnPiece() {
-  const randomShape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
-  currentPiece = randomShape.map((row) => [...row]);
-  currentX = Math.floor(COLS / 2) - Math.floor(currentPiece[0].length / 2);
-  currentY = 0;
-
-  if (checkCollision(currentPiece, currentX, currentY)) {
-    endGame();
-  }
-}
-
-// Check collision
-function checkCollision(piece, x, y) {
-  for (let row = 0; row < piece.length; row++) {
-    for (let col = 0; col < piece[row].length; col++) {
-      if (piece[row][col]) {
-        const newX = x + col;
-        const newY = y + row;
-
-        if (newX < 0 || newX >= COLS || newY >= ROWS) {
-          return true;
-        }
-
-        if (newY >= 0 && board[newY][newX]) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
-}
-
-// Move piece down
-function moveDown() {
-  if (!checkCollision(currentPiece, currentX, currentY + 1)) {
-    currentY++;
-  } else {
-    lockPiece();
-    checkPatternMatch();
-    spawnPiece();
-  }
-}
-
-// Lock piece to board
-function lockPiece() {
-  for (let row = 0; row < currentPiece.length; row++) {
-    for (let col = 0; col < currentPiece[row].length; col++) {
-      if (currentPiece[row][col]) {
-        const boardY = currentY + row;
-        const boardX = currentX + col;
-        if (boardY >= 0) {
-          board[boardY][boardX] = currentPiece[row][col];
-        }
-      }
-    }
-  }
-}
-
-// Rotate piece
-function rotate() {
-  const rotated = currentPiece[0].map((_, i) => currentPiece.map((row) => row[i]).reverse());
-
-  if (!checkCollision(rotated, currentX, currentY)) {
-    currentPiece = rotated;
-  }
-}
-
-// Move left
-function moveLeft() {
-  if (!checkCollision(currentPiece, currentX - 1, currentY)) {
-    currentX--;
-  }
-}
-
-// Move right
-function moveRight() {
-  if (!checkCollision(currentPiece, currentX + 1, currentY)) {
-    currentX++;
-  }
-}
-
-// Hard drop
-function hardDrop() {
-  while (!checkCollision(currentPiece, currentX, currentY + 1)) {
-    currentY++;
-  }
-  lockPiece();
-  checkPatternMatch();
-  spawnPiece();
-}
-
-// Set new target pattern
-function setNewTargetPattern() {
-  targetPattern = ERROR_PATTERNS[Math.floor(Math.random() * ERROR_PATTERNS.length)];
-  drawTargetPattern();
-  document.getElementById("patternName").textContent = targetPattern.name;
-}
-
-// Draw target pattern
-function drawTargetPattern() {
-  if (!targetPattern) return;
-
-  const blockSize = 20;
-  patternCtx.fillStyle = "#1e1e1e";
-  patternCtx.fillRect(0, 0, patternCanvas.width, patternCanvas.height);
-
-  for (let row = 0; row < PATTERN_SIZE; row++) {
-    for (let col = 0; col < PATTERN_SIZE; col++) {
-      if (targetPattern.pattern[row][col]) {
-        patternCtx.fillStyle = "#f48771";
-        patternCtx.fillRect(col * blockSize, row * blockSize, blockSize, blockSize);
-        patternCtx.strokeStyle = "#3e3e42";
-        patternCtx.strokeRect(col * blockSize, row * blockSize, blockSize, blockSize);
-      }
-    }
-  }
-}
-
-// Check for pattern match
-function checkPatternMatch() {
-  for (let startRow = 0; startRow <= ROWS - PATTERN_SIZE; startRow++) {
-    for (let startCol = 0; startCol <= COLS - PATTERN_SIZE; startCol++) {
-      if (matchesPattern(startRow, startCol)) {
-        clearPattern(startRow, startCol);
-        score += 100;
-        patternsCleared++;
-        if (patternsCleared % 5 === 0) {
-          level++;
-          dropInterval = Math.max(200, 1000 - (level - 1) * 100);
-          document.getElementById("level").textContent = level;
-        }
-        updateScore();
-        setNewTargetPattern();
-        return;
-      }
-    }
-  }
-}
-
-// Check if pattern matches at position
-function matchesPattern(startRow, startCol) {
-  for (let row = 0; row < PATTERN_SIZE; row++) {
-    for (let col = 0; col < PATTERN_SIZE; col++) {
-      const cellValue = board[startRow + row][startCol + col];
-      // Void blocks (8) count as empty for pattern matching
-      const hasBlock = cellValue !== 0 && cellValue !== 8;
-      const needsBlock = targetPattern.pattern[row][col] === 1;
-
-      if (hasBlock !== needsBlock) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-// Clear matched pattern
-function clearPattern(startRow, startCol) {
-  // Clear all blocks on the board
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      board[row][col] = 0;
-    }
-  }
-}
-
-// Update score display
-function updateScore() {
-  document.getElementById("score").textContent = score;
-
-  // Update high score if current score exceeds it
-  if (score > highScore) {
-    highScore = score;
-    document.getElementById("high-score").textContent = highScore;
-    localStorage.setItem("stackOverflownHighScore", highScore);
-  }
-}
-
-// Handle keyboard input
-function handleKeyPress(e) {
-  if (gameOver) return;
-
-  switch (e.key) {
-    case "ArrowLeft":
-      e.preventDefault();
-      if (!isPaused) moveLeft();
-      break;
-    case "ArrowRight":
-      e.preventDefault();
-      if (!isPaused) moveRight();
-      break;
-    case "ArrowDown":
-      e.preventDefault();
-      if (!isPaused) moveDown();
-      break;
-    case "ArrowUp":
-      e.preventDefault();
-      if (!isPaused) rotate();
-      break;
-    case " ":
-      e.preventDefault();
-      if (!isPaused) hardDrop();
-      break;
-    case "p":
-    case "P":
-      e.preventDefault();
-      togglePause();
-      break;
-  }
-}
-
-// Toggle pause
-function togglePause() {
-  isPaused = !isPaused;
-  document.getElementById("status").textContent = isPaused ? "Paused" : "Playing...";
-}
-
-// End game
-function endGame() {
-  gameOver = true;
-  document.getElementById("finalScore").textContent = score;
-  document.getElementById("gameOver").classList.add("show");
-}
-
-// Start the game when page loads
-window.addEventListener("load", init);
+window.addEventListener("DOMContentLoaded", init);
