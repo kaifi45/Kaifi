@@ -3,7 +3,7 @@ const state = {
   routing: "auto",
   localEnabled: false,
   ollamaUrl: "http://localhost:11434",
-  ollamaModel: "llama3.2",
+  ollamaModel: "qwen2.5:3b",
   history: [],
   busy: false,
 };
@@ -35,13 +35,13 @@ function loadSettings() {
     state.routing = saved.routing || "auto";
     state.localEnabled = Boolean(saved.localEnabled);
     state.ollamaUrl = saved.ollamaUrl || "http://localhost:11434";
-    state.ollamaModel = saved.ollamaModel || "llama3.2";
+    state.ollamaModel = saved.ollamaModel || "qwen2.5:3b";
   } catch {
     state.keys = {};
     state.routing = "auto";
     state.localEnabled = false;
     state.ollamaUrl = "http://localhost:11434";
-    state.ollamaModel = "llama3.2";
+    state.ollamaModel = "qwen2.5:3b";
   }
 
   elements.localEnabled.checked = state.localEnabled;
